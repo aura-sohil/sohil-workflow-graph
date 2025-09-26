@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workflow Dependency Graph</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            background: #f8f9fa;
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+
+        label {
+            margin-right: 10px;
+            font-weight: 600;
+        }
+
+        select,
+        button {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        button {
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        #graph-container {
+            width: 100%;
+            height: 800px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+            background: #fafbfc;
+        }
+
+        .node {
+            cursor: pointer;
+            stroke-width: 2px;
+            transition: all 0.3s ease;
+        }
+
+        .node:hover {
+            stroke-width: 3px;
+            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+        }
+
+        .node-text {
+            font-size: 11px;
+            font-weight: 600;
+            text-anchor: middle;
+            pointer-events: none;
+            fill: #333;
+            text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8);
+        }
+
+        .link {
+            stroke-width: 2px;
+            marker-end: url(#arrowhead);
+            transition: all 0.3s ease;
+        }
+
+        .link:hover {
+            stroke-width: 4px;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 1000;
+            max-width: 300px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .tooltip h4 {
+            margin: 0 0 8px 0;
+            color: #4fc3f7;
+        }
+
+        .tooltip .event-type {
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 10px;
+            margin: 4px 0;
+            display: inline-block;
+        }
+
+        .legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            font-size: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .legend h4 {
+            margin: 0 0 10px 0;
+            color: #333;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .workflow-chain {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+
+        .chain-title {
+            font-weight: bold;
+            color: #856404;
+            margin-bottom: 5px;
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #e9ecef;
+        }
+
+        .stat-number {
+            font-size: 24px;
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        .workflow-chains {
+            margin-top: 20px;
+        }
+
+        .workflow-chains h3 {
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🔄 Workflow Dependency Graph</h1>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Layout:</label>
+                <select id="layoutSelect">
+                    <option value="force">Force-Directed</option>
+                    <option value="hierarchical">Hierarchical</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Filter by Chain:</label>
+                <select id="chainFilter">
+                    <option value="all">All Workflows</option>
+                    <option value="account">Account Processing</option>
+                    <option value="message">Message Processing</option>
+                    <option value="research">Account Research</option>
+                    <option value="icp">ICP-Based Creation</option>
+                    <option value="meeting">Meeting Summary</option>
+                    <option value="engagement">Engagement</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <button id="resetGraph">Reset View</button>
+                <button id="exportBtn">Export Graph</button>
+            </div>
+        </div>
+
+        <div id="graph-container">
+            <div class="legend">
+                <h4>Node Types</h4>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff6b6b;"></div>
+                    <span>CDC Triggers</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4ecdc4;"></div>
+                    <span>Core Workflows</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #45b7d1;"></div>
+                    <span>Processing</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #96ceb4;"></div>
+                    <span>Research</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffeaa7;"></div>
+                    <span>Scheduled</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff9f43;"></div>
+                    <span>Engagement</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #dda0dd;"></div>
+                    <span>Sub-workflows</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="info-panel">
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-number" id="totalWorkflows">0</div>
+                    <div class="stat-label">Total Workflows</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="totalEvents">0</div>
+                    <div class="stat-label">Webhook Events</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="longestChain">0</div>
+                    <div class="stat-label">Longest Chain</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="cdcTriggers">0</div>
+                    <div class="stat-label">CDC Triggers</div>
+                </div>
+            </div>
+
+            <div class="workflow-chains">
+                <h3>Major Workflow Chains</h3>
+
+                <div class="workflow-chain">
+                    <div class="chain-title">🏢 Account Creation & ICP Chain</div>
+                    <div>CDC Account Changes → Account Source ID Changes → ICP Workflow → Contact Creation → Buyer
+                        Persona Fanout</div>
+                </div>
+
+                <div class="workflow-chain">
+                    <div class="chain-title">🔍 Account Research Chain</div>
+                    <div>Manual Account Creation → Research Initiation → Multiple Research Workflows (Website, SEC,
+                        Directory, Value Pyramid, Jobs)</div>
+                </div>
+
+                <div class="workflow-chain">
+                    <div class="chain-title">💬 Message Processing Chain</div>
+                    <div>Message Enrollment (Scheduled) → Autofill Sales Frameworks → AI Processing → Signal Creation
+                    </div>
+                </div>
+
+                <div class="workflow-chain">
+                    <div class="chain-title">🎙️ Meeting Recording & Processing</div>
+                    <div>Meeting Done → Save Transcript → Process Transcript → Summary & Tasks Creation → Summary +
+                        Tasks (Parallel)
+                    </div>
+                </div>
+
+                <div class="workflow-chain">
+                    <div class="chain-title">🔄 Engagement & Sequences</div>
+                    <div>Sequence Replies → Task Creation | Email Unsubscribe → Opt-out Processing | Contact Delete →
+                        Enrollment Cleanup
+                    </div>
+                </div>
+
+                <div class="workflow-chain">
+                    <div class="chain-title">🎯 ICP-Based Account Creation</div>
+                    <div>ICP Changes → Account Search Fanout → Parent Fanout → Child Fanout → Account Creation</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Workflow data with dependencies
+        const workflowData = {
+            nodes: [
+                // CDC Triggers
+                {
+                    id: "cdc-account-source",
+                    name: "CDC Account\nSource Changes",
+                    type: "cdc",
+                    description: "Triggers when account source_company_id changes",
+                    when: "cdc.cri-core.account with source_company_id changes",
+                    chain: "account"
+                },
+                {
+                    id: "cdc-account-enrich",
+                    name: "CDC Account\nEnrich",
+                    type: "cdc",
+                    description: "Triggers when account needs source_company_id",
+                    when: "cdc.cri-core.account (CREATE/UPDATE) with null source_company_id",
+                    chain: "account"
+                },
+                {
+                    id: "cdc-contact",
+                    name: "CDC Contact\nChanges",
+                    type: "cdc",
+                    description: "Triggers when contact is created/updated without source_person_id",
+                    when: "cdc.cri-core.contact (CREATE/UPDATE) with null source_person_id",
+                    chain: "account"
+                },
+                {
+                    id: "cdc-contact-delete",
+                    name: "CDC Contact\nDelete",
+                    type: "cdc",
+                    description: "Triggers when contact with sequences is deleted",
+                    when: "cdc.cri-core.contact DELETE with sequences",
+                    chain: "account"
+                },
+                {
+                    id: "cdc-icp",
+                    name: "CDC ICP\nChanges",
+                    type: "cdc",
+                    description: "Triggers when ICP is created or updated",
+                    when: "cdc.cri-core.idealcustomerprofile CREATE/UPDATE",
+                    chain: "icp"
+                },
+                {
+                    id: "cdc-user",
+                    name: "CDC User\nHierarchy",
+                    type: "cdc",
+                    description: "Triggers when user manager changes",
+                    when: "cdc.governor.user manager changes",
+                    chain: "account"
+                },
+
+                // Core Account Processing
+                {
+                    id: "account-source-changes",
+                    name: "Account\nSource Changes",
+                    type: "core",
+                    description: "Processes account source company ID changes and triggers ICP + research",
+                    when: "CDC account source changes",
+                    fires: ["icp.workflow.event", "async.initiate.account.research"],
+                    chain: "account"
+                },
+                {
+                    id: "enrich-account",
+                    name: "Enrich\nAccount",
+                    type: "processing",
+                    description: "Enriches account with source_company_id from directory service",
+                    when: "CDC account enrich",
+                    chain: "account"
+                },
+                {
+                    id: "enrich-contact",
+                    name: "Enrich\nContact",
+                    type: "processing",
+                    description: "Enriches contact with source_person_id from directory service",
+                    when: "CDC contact changes",
+                    chain: "account"
+                },
+                {
+                    id: "delete-enrollments",
+                    name: "Delete\nEnrollments",
+                    type: "processing",
+                    description: "Deletes sequence enrollments when contact is deleted",
+                    when: "CDC contact delete",
+                    chain: "account"
+                },
+                {
+                    id: "icp-workflow",
+                    name: "ICP\nWorkflow",
+                    type: "core",
+                    description: "Calculates ICP match percentage and triggers contact creation",
+                    when: "icp.workflow.event",
+                    fires: ["create.contacts.for.account.workflow.event"],
+                    chain: "account"
+                },
+                {
+                    id: "create-contacts",
+                    name: "Create Contacts\nFor Account",
+                    type: "processing",
+                    description: "Creates contacts based on buyer personas",
+                    when: "create.contacts.for.account.workflow.event",
+                    fires: ["create.contacts.for.account.workflow.event (with persona)"],
+                    chain: "account"
+                },
+                {
+                    id: "buyer-persona-fanout",
+                    name: "Buyer Persona\nFanout",
+                    type: "processing",
+                    description: "Fans out contact creation for each buyer persona",
+                    when: "create.contacts.for.account.workflow.event (with persona)",
+                    fires: ["create.buyer.persona.based.contacts.fanout"],
+                    chain: "account"
+                },
+
+                // ICP-Based Account Creation Chain
+                {
+                    id: "icp-accounts-fanout",
+                    name: "ICP Accounts\nFanout",
+                    type: "core",
+                    description: "Creates fanout for ICP-based account creation",
+                    when: "CDC ICP changes",
+                    fires: ["create.icp.based.accounts.parent.fanout"],
+                    chain: "icp"
+                },
+                {
+                    id: "icp-parent-fanout",
+                    name: "ICP Parent\nFanout",
+                    type: "processing",
+                    description: "Creates parent fanout pages for account search",
+                    when: "create.icp.based.accounts.parent.fanout",
+                    fires: ["create.icp.based.accounts.fanout"],
+                    chain: "icp"
+                },
+                {
+                    id: "icp-accounts-creation",
+                    name: "ICP Accounts\nCreation",
+                    type: "processing",
+                    description: "Creates accounts based on ICP criteria",
+                    when: "create.icp.based.accounts.fanout",
+                    chain: "icp"
+                },
+
+                // Account Research Chain
+                {
+                    id: "initiate-research",
+                    name: "Initiate Account\nResearch",
+                    type: "research",
+                    description: "Initiates multiple research workflows for high-ICP accounts",
+                    when: "async.initiate.account.research",
+                    fires: [
+                        "async.pre.crawl.process.company.website",
+                        "async.acc.research.crawl.process.sec.data",
+                        "async.acc.research.directory.data",
+                        "async.acc.research.value.pyramid",
+                        "async.acc.research.directory.data.jobs"
+                    ],
+                    chain: "research"
+                },
+                {
+                    id: "website-research",
+                    name: "Website\nResearch",
+                    type: "research",
+                    description: "Crawls and processes company website",
+                    when: "async.pre.crawl.process.company.website",
+                    chain: "research"
+                },
+                {
+                    id: "sec-research",
+                    name: "SEC Data\nResearch",
+                    type: "research",
+                    description: "Processes SEC financial data",
+                    when: "async.acc.research.crawl.process.sec.data",
+                    chain: "research"
+                },
+                {
+                    id: "directory-research",
+                    name: "Directory\nResearch",
+                    type: "research",
+                    description: "Processes directory service data",
+                    when: "async.acc.research.directory.data",
+                    chain: "research"
+                },
+                {
+                    id: "value-pyramid",
+                    name: "Value Pyramid\nResearch",
+                    type: "research",
+                    description: "Generates value pyramid analysis",
+                    when: "async.acc.research.value.pyramid",
+                    chain: "research"
+                },
+                {
+                    id: "jobs-research",
+                    name: "Jobs\nResearch",
+                    type: "research",
+                    description: "Analyzes job postings and hiring data",
+                    when: "async.acc.research.directory.data.jobs",
+                    chain: "research"
+                },
+
+                // Message Processing Chain
+                {
+                    id: "message-enrollment",
+                    name: "Message\nEnrollment",
+                    type: "scheduled",
+                    description: "Scheduled enrollment of messages with transcripts",
+                    when: "Schedule: every 15 minutes",
+                    fires: ["new.message.enrollment.trigger"],
+                    chain: "message"
+                },
+                {
+                    id: "external-conversations",
+                    name: "External Conversations\nTasks Creation",
+                    type: "scheduled",
+                    description: "Creates tasks from Gong/Chorus conversations",
+                    when: "Schedule: every 15 minutes (Gong/Chorus only)",
+                    fires: ["aurameet.create.tasks.for.message"],
+                    chain: "message"
+                },
+                {
+                    id: "autofill-frameworks",
+                    name: "Autofill Sales\nFrameworks",
+                    type: "processing",
+                    description: "Processes messages to autofill sales frameworks",
+                    when: "new.message.enrollment.trigger",
+                    fires: ["autofill.and.persist.salesframework.ai"],
+                    chain: "message"
+                },
+                {
+                    id: "persist-frameworks",
+                    name: "Persist Sales\nFrameworks",
+                    type: "processing",
+                    description: "AI processing and persistence of sales frameworks",
+                    when: "autofill.and.persist.salesframework.ai",
+                    chain: "message"
+                },
+                {
+                    id: "create-signals",
+                    name: "Create Signals\nFor Messages",
+                    type: "scheduled",
+                    description: "Scheduled creation of signals from messages",
+                    when: "Schedule: every 15 minutes",
+                    chain: "message"
+                },
+
+                // Meeting Recording & Processing Chain
+                {
+                    id: "save-meeting-transcript",
+                    name: "Save Meeting\nTranscript",
+                    type: "core",
+                    description: "Saves meeting recordings and transcripts to S3",
+                    when: "aurameet.meeting.done",
+                    fires: ["aurameet.process.transcript"],
+                    chain: "meeting"
+                },
+                {
+                    id: "process-transcript",
+                    name: "Process Meeting\nTranscript",
+                    type: "processing",
+                    description: "Processes raw transcript and updates CRI",
+                    when: "aurameet.process.transcript",
+                    fires: ["aurameet.create.summary.and.tasks.for.message"],
+                    chain: "meeting"
+                },
+                {
+                    id: "summary-tasks-trigger",
+                    name: "Summary & Tasks\nTrigger",
+                    type: "core",
+                    description: "Initiates both summary and task creation",
+                    when: "aurameet.create.summary.and.tasks.for.message",
+                    fires: ["aurameet.create.summary.for.message", "aurameet.create.tasks.for.message"],
+                    chain: "meeting"
+                },
+                {
+                    id: "create-summary",
+                    name: "Create Summary\nFor Message",
+                    type: "processing",
+                    description: "Generates meeting summary",
+                    when: "aurameet.create.summary.for.message",
+                    chain: "meeting"
+                },
+                {
+                    id: "create-tasks",
+                    name: "Create Tasks\nFor Message",
+                    type: "processing",
+                    description: "Generates action items and tasks",
+                    when: "aurameet.create.tasks.for.message",
+                    chain: "meeting"
+                },
+
+                // Sequence & Engagement
+                {
+                    id: "sequence-reply",
+                    name: "Sequence Reply\nHandling",
+                    type: "core",
+                    description: "Handles replies to sequence emails and creates tasks",
+                    when: "engage-service.sequence_reply",
+                    chain: "engagement"
+                },
+                {
+                    id: "email-unsubscribe",
+                    name: "Email\nUnsubscribe",
+                    type: "processing",
+                    description: "Handles email unsubscribe requests",
+                    when: "external.engage.email.unsubscribe",
+                    chain: "engagement"
+                },
+
+                // Scheduled & Maintenance
+                {
+                    id: "user-hierarchy",
+                    name: "User Hierarchy\nSync",
+                    type: "scheduled",
+                    description: "Syncs user hierarchy changes",
+                    when: "CDC governor.user OR Schedule: every 24h",
+                    chain: "account"
+                },
+                {
+                    id: "user-manager-update",
+                    name: "User Manager\nUpdate",
+                    type: "scheduled",
+                    description: "Updates user manager relationships",
+                    when: "Schedule: every 6 hours (user change events)",
+                    chain: "account"
+                },
+                {
+                    id: "ptes",
+                    name: "PTES\nCalculation",
+                    type: "scheduled",
+                    description: "Calculates PTES scores from signal changes",
+                    when: "Schedule: every 30 minutes",
+                    chain: "message"
+                }
+            ],
+
+            links: [
+                // Account processing chain - CDC triggers
+                { source: "cdc-account-source", target: "account-source-changes", event: "cdc.cri-core.account" },
+                { source: "cdc-account-enrich", target: "enrich-account", event: "cdc.cri-core.account" },
+                { source: "cdc-contact", target: "enrich-contact", event: "cdc.cri-core.contact" },
+                { source: "cdc-contact-delete", target: "delete-enrollments", event: "cdc.cri-core.contact" },
+                { source: "cdc-user", target: "user-hierarchy", event: "cdc.governor.user" },
+
+                // Core account workflow chain
+                { source: "account-source-changes", target: "icp-workflow", event: "icp.workflow.event" },
+                { source: "icp-workflow", target: "create-contacts", event: "create.contacts.for.account.workflow.event" },
+                { source: "create-contacts", target: "buyer-persona-fanout", event: "create.contacts.for.account.workflow.event (with persona)" },
+
+                // Account research chain
+                { source: "account-source-changes", target: "initiate-research", event: "async.initiate.account.research" },
+                { source: "initiate-research", target: "website-research", event: "async.pre.crawl.process.company.website" },
+                { source: "initiate-research", target: "sec-research", event: "async.acc.research.crawl.process.sec.data" },
+                { source: "initiate-research", target: "directory-research", event: "async.acc.research.directory.data" },
+                { source: "initiate-research", target: "value-pyramid", event: "async.acc.research.value.pyramid" },
+                { source: "initiate-research", target: "jobs-research", event: "async.acc.research.directory.data.jobs" },
+
+                // ICP-based account creation chain
+                { source: "cdc-icp", target: "icp-accounts-fanout", event: "cdc.cri-core.idealcustomerprofile" },
+                { source: "icp-accounts-fanout", target: "icp-parent-fanout", event: "create.icp.based.accounts.parent.fanout" },
+                { source: "icp-parent-fanout", target: "icp-accounts-creation", event: "create.icp.based.accounts.fanout" },
+
+                // Message processing chain
+                { source: "message-enrollment", target: "autofill-frameworks", event: "new.message.enrollment.trigger" },
+                { source: "autofill-frameworks", target: "persist-frameworks", event: "autofill.and.persist.salesframework.ai" },
+
+                // External conversations to tasks
+                { source: "external-conversations", target: "create-tasks", event: "aurameet.create.tasks.for.message" },
+
+                // Meeting recording & processing chain
+                { source: "save-meeting-transcript", target: "process-transcript", event: "aurameet.process.transcript" },
+                { source: "process-transcript", target: "summary-tasks-trigger", event: "aurameet.create.summary.and.tasks.for.message" },
+
+                // Meeting summary & tasks chain (parallel processing)
+                { source: "summary-tasks-trigger", target: "create-summary", event: "aurameet.create.summary.for.message" },
+                { source: "summary-tasks-trigger", target: "create-tasks", event: "aurameet.create.tasks.for.message" }
+            ]
+        };
+
+        // Color scheme for different node types
+        const colorScheme = {
+            cdc: "#ff6b6b",
+            core: "#4ecdc4",
+            processing: "#45b7d1",
+            research: "#96ceb4",
+            scheduled: "#ffeaa7",
+            engagement: "#ff9f43",
+            subflow: "#dda0dd"
+        };
+
+        // Set up SVG
+        const container = d3.select("#graph-container");
+        const svg = container.append("svg")
+            .attr("width", "100%")
+            .attr("height", "100%");
+
+        const g = svg.append("g");
+
+        // Add arrowhead marker
+        svg.append("defs").append("marker")
+            .attr("id", "arrowhead")
+            .attr("viewBox", "-0 -5 10 10")
+            .attr("refX", 25)
+            .attr("refY", 0)
+            .attr("orient", "auto")
+            .attr("markerWidth", 6)
+            .attr("markerHeight", 6)
+            .attr("xoverflow", "visible")
+            .append("svg:path")
+            .attr("d", "M 0,-5 L 10 ,0 L 0,5")
+            .attr("fill", "#666")
+            .style("stroke", "none");
+
+        // Add zoom behavior
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 4])
+            .on("zoom", (event) => {
+                g.attr("transform", event.transform);
+            });
+
+        svg.call(zoom);
+
+        // Tooltip
+        const tooltip = d3.select("body").append("div")
+            .attr("class", "tooltip")
+            .style("opacity", 0);
+
+        // Force simulation
+        let simulation = d3.forceSimulation(workflowData.nodes)
+            .force("link", d3.forceLink(workflowData.links).id(d => d.id).distance(150))
+            .force("charge", d3.forceManyBody().strength(-800))
+            .force("center", d3.forceCenter(700, 400))
+            .force("collision", d3.forceCollide().radius(40));
+
+        // Create links
+        let link = g.append("g")
+            .selectAll("line")
+            .data(workflowData.links)
+            .enter().append("line")
+            .attr("class", "link")
+            .style("stroke", "#666")
+            .style("stroke-opacity", 0.8);
+
+        // Create nodes
+        let node = g.append("g")
+            .selectAll("circle")
+            .data(workflowData.nodes)
+            .enter().append("circle")
+            .attr("class", "node")
+            .attr("r", 25)
+            .style("fill", d => colorScheme[d.type] || "#ccc")
+            .style("stroke", "#fff")
+            .call(d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended))
+            .on("mouseover", showTooltip)
+            .on("mouseout", hideTooltip)
+            .on("click", highlightConnections);
+
+        // Add labels
+        let labels = g.append("g")
+            .selectAll("text")
+            .data(workflowData.nodes)
+            .enter().append("text")
+            .attr("class", "node-text")
+            .text(d => d.name)
+            .style("font-size", "10px");
+
+        // Update positions on simulation tick
+        simulation.on("tick", () => {
+            link
+                .attr("x1", d => d.source.x)
+                .attr("y1", d => d.source.y)
+                .attr("x2", d => d.target.x)
+                .attr("y2", d => d.target.y);
+
+            node
+                .attr("cx", d => d.x)
+                .attr("cy", d => d.y);
+
+            labels
+                .attr("x", d => d.x)
+                .attr("y", d => d.y + 5);
+        });
+
+        // Drag functions
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        // Tooltip functions
+        function showTooltip(event, d) {
+            const fires = d.fires ? d.fires.map(f => `<div class="event-type">${f}</div>`).join("") : "";
+
+            tooltip.transition().duration(200).style("opacity", 1);
+            tooltip.html(`
+                <h4>${d.name.replace(/\n/g, " ")}</h4>
+                <div><strong>Type:</strong> ${d.type}</div>
+                <div><strong>Description:</strong> ${d.description}</div>
+                <div><strong>Triggered by:</strong> <div class="event-type">${d.when}</div></div>
+                ${fires ? `<div><strong>Fires:</strong> ${fires}</div>` : ""}
+            `)
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY - 10) + "px");
+        }
+
+        function hideTooltip() {
+            tooltip.transition().duration(200).style("opacity", 0);
+        }
+
+        // Highlight connections
+        function highlightConnections(event, d) {
+            // Reset all styles
+            node.style("opacity", 0.3);
+            link.style("opacity", 0.1);
+            labels.style("opacity", 0.3);
+
+            // Highlight selected node
+            d3.select(this).style("opacity", 1);
+            labels.filter(n => n.id === d.id).style("opacity", 1);
+
+            // Highlight connected nodes and links
+            const connectedNodes = new Set([d.id]);
+
+            link.each(function (l) {
+                if (l.source.id === d.id || l.target.id === d.id) {
+                    d3.select(this).style("opacity", 1);
+                    connectedNodes.add(l.source.id);
+                    connectedNodes.add(l.target.id);
+                }
+            });
+
+            node.filter(n => connectedNodes.has(n.id)).style("opacity", 1);
+            labels.filter(n => connectedNodes.has(n.id)).style("opacity", 1);
+        }
+
+        // Control handlers
+        document.getElementById("resetGraph").addEventListener("click", () => {
+            node.style("opacity", 1);
+            link.style("opacity", 0.8);
+            labels.style("opacity", 1);
+            svg.transition().duration(750).call(zoom.transform, d3.zoomIdentity);
+        });
+
+        document.getElementById("chainFilter").addEventListener("change", function () {
+            const selectedChain = this.value;
+
+            if (selectedChain === "all") {
+                node.style("opacity", 1);
+                link.style("opacity", 0.8);
+                labels.style("opacity", 1);
+            } else {
+                node.style("opacity", d => d.chain === selectedChain ? 1 : 0.1);
+                labels.style("opacity", d => d.chain === selectedChain ? 1 : 0.1);
+                link.style("opacity", l =>
+                    (l.source.chain === selectedChain && l.target.chain === selectedChain) ? 0.8 : 0.1
+                );
+            }
+        });
+
+        document.getElementById("layoutSelect").addEventListener("change", function () {
+            const layout = this.value;
+
+            if (layout === "hierarchical") {
+                // Implement hierarchical layout
+                simulation
+                    .force("link", d3.forceLink(workflowData.links).id(d => d.id).distance(100))
+                    .force("charge", d3.forceManyBody().strength(-400))
+                    .force("y", d3.forceY().y(d => {
+                        if (d.type === "cdc") return 100;
+                        if (d.type === "core") return 200;
+                        if (d.type === "processing") return 300;
+                        if (d.type === "research") return 400;
+                        if (d.type === "scheduled") return 150;
+                        return 300;
+                    }).strength(1));
+            } else {
+                // Reset to force-directed
+                simulation
+                    .force("link", d3.forceLink(workflowData.links).id(d => d.id).distance(150))
+                    .force("charge", d3.forceManyBody().strength(-800))
+                    .force("y", null);
+            }
+
+            simulation.alpha(1).restart();
+        });
+
+        // Update statistics
+        function updateStats() {
+            document.getElementById("totalWorkflows").textContent = workflowData.nodes.length;
+            document.getElementById("totalEvents").textContent = workflowData.links.length;
+            document.getElementById("cdcTriggers").textContent = workflowData.nodes.filter(n => n.type === "cdc").length;
+
+            // Calculate longest chain (simplified)
+            let maxChain = 0;
+            const chainCounts = {};
+            workflowData.nodes.forEach(n => {
+                chainCounts[n.chain] = (chainCounts[n.chain] || 0) + 1;
+                maxChain = Math.max(maxChain, chainCounts[n.chain]);
+            });
+            document.getElementById("longestChain").textContent = maxChain;
+        }
+
+        updateStats();
+
+        // Export functionality
+        document.getElementById("exportBtn").addEventListener("click", () => {
+            const svgData = new XMLSerializer().serializeToString(svg.node());
+            const blob = new Blob([svgData], { type: "image/svg+xml" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "workflow-dependency-graph.svg";
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // Initial zoom to fit
+        setTimeout(() => {
+            const bounds = g.node().getBBox();
+            const parent = svg.node().getBoundingClientRect();
+            const fullWidth = parent.width;
+            const fullHeight = parent.height;
+            const width = bounds.width;
+            const height = bounds.height;
+            const midX = bounds.x + width / 2;
+            const midY = bounds.y + height / 2;
+
+            if (width === 0 || height === 0) return;
+
+            const scale = 0.85 / Math.max(width / fullWidth, height / fullHeight);
+            const translate = [fullWidth / 2 - scale * midX, fullHeight / 2 - scale * midY];
+
+            svg.call(zoom.transform, d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale));
+        }, 1000);
+
+    </script>
+</body>
+
+</html>
